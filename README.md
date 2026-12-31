@@ -6,7 +6,7 @@
 
 ## Resultados e capacidades
 
-a operação ganha uma visão consolidada dos workflows e consegue identificar com mais clareza processos vencidos, demandas críticas e itens sem responsável, reduzindo perda de visibilidade e apoiando a priorização antes que desvios de SLA se agravem.
+A demonstração consolida indicadores de SLA, backlog e criticidade para identificar demandas vencidas, sem responsável ou prioritárias. Esses resultados demonstram funcionalidades; não representam ganhos de produtividade medidos em uma operação real. A demonstração pode utilizar dados de exemplo; a automação apresentada utiliza regras em código e integração Pipefy.
 
 ## O que este projeto entrega
 - Monitoramento executivo de operação (SLA, risco, backlog e produtividade).
