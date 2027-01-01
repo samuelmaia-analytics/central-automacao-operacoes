@@ -90,8 +90,11 @@ def render_global_filters(df: pd.DataFrame) -> FilterState:
             max_value=max_dt,
             key=_key("date_range"),
         )
-        if isinstance(picked, tuple) and len(picked) == 2:
+        # The full period means "no date filter", so rows without a date stay visible.
+        if isinstance(picked, tuple) and len(picked) == 2 and picked != (min_dt, max_dt):
             date_range = picked
+        if df[date_col].isna().any():
+            st.sidebar.caption("Registros sem data aparecem apenas com o período completo.")
 
     status = _safe_multiselect("Status", _options(df, "ticket_status"), _key("status"))
     priority = _safe_multiselect("Prioridade", _options(df, "ticket_priority"), _key("priority"))

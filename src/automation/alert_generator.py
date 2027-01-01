@@ -12,14 +12,15 @@ def generate_alerts(df: pd.DataFrame) -> pd.DataFrame:
     critico = alert_df["flag_demanda_critica"].eq(True)
     recorrente = alert_df["cliente_recorrente"].eq(True)
 
-    alert_df.loc[sla_vencido, "tipo_alerta"] = "SLA vencido"
-    alert_df.loc[sla_vencido, "acao_recomendada"] = "Escalar para lider operacional"
+    # From least to most urgent, so an overdue ticket is never hidden by another alert.
+    alert_df.loc[recorrente, "tipo_alerta"] = "Recorrencia cliente"
+    alert_df.loc[recorrente, "acao_recomendada"] = "Abrir analise de causa raiz"
 
     alert_df.loc[critico, "tipo_alerta"] = "Demanda critica"
     alert_df.loc[critico, "acao_recomendada"] = "Atribuicao imediata para squad especializado"
 
-    alert_df.loc[recorrente, "tipo_alerta"] = "Recorrencia cliente"
-    alert_df.loc[recorrente, "acao_recomendada"] = "Abrir analise de causa raiz"
+    alert_df.loc[sla_vencido, "tipo_alerta"] = "SLA vencido"
+    alert_df.loc[sla_vencido, "acao_recomendada"] = "Escalar para lider operacional"
 
     return alert_df[
         [

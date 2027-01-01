@@ -56,6 +56,7 @@ def transform_tickets(df: pd.DataFrame, reference_ts: pd.Timestamp | None = None
             resolution_hours=row["tempo_de_resolucao"],
             sla_hours=int(row["sla_horas"]),
             is_open=str(row["ticket_status"]).lower() in {"open", "pending customer response"},
+            age_hours=row["idade_ticket_horas"],
         ),
         axis=1,
     )

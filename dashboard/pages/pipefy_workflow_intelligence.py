@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 import sys
-from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -39,7 +38,7 @@ try:
             st.code(definition, language="mermaid")
 
     from dashboard.insights import executive_story_lines
-    from integrations.pipefy.pipefy_pipeline import run_pipefy_pipeline
+    from integrations.pipefy.pipefy_pipeline import PipefyResult, load_pipefy_cards
 except Exception:
     from charts import (
         pipefy_cards_by_phase,
@@ -65,7 +64,7 @@ except Exception:
 
     from insights import executive_story_lines
 
-    from integrations.pipefy.pipefy_pipeline import run_pipefy_pipeline
+    from integrations.pipefy.pipefy_pipeline import PipefyResult, load_pipefy_cards
 
 REQUIRED_ALERT_COLUMNS = [
     "ticket_id",
@@ -96,8 +95,8 @@ def _is_true(value: str | None) -> bool:
 
 
 @st.cache_data(show_spinner=False)
-def _load_pipefy_data(force_mock: bool, pipe_id: str | None = None) -> pd.DataFrame:
-    return run_pipefy_pipeline(pipe_id=pipe_id, use_mock=force_mock)
+def _load_pipefy_data(force_mock: bool, pipe_id: str | None = None) -> PipefyResult:
+    return load_pipefy_cards(pipe_id=pipe_id, use_mock=force_mock)
 
 
 def _safe_pct(numerator: int, denominator: int) -> float:
@@ -159,17 +158,20 @@ def render_pipefy_workflow_intelligence(show_page_intro: bool = False) -> None:
     pipe_id = os.getenv("PIPEFY_PIPE_ID", "").strip() or None
     if st.sidebar.button("Atualizar dados Pipefy", key="refresh_pipefy"):
         _load_pipefy_data.clear()
-    df = _load_pipefy_data(force_mock=force_mock, pipe_id=pipe_id)
+    result = _load_pipefy_data(force_mock=force_mock, pipe_id=pipe_id)
+    df = result.cards.copy()
 
-    source = "Modo demonstração" if force_mock else "Pipefy API"
-    status = "Dados simulados para portfólio" if force_mock else "Conectado"
+    if result.is_demo and not force_mock:
+        st.warning(f"Os cards abaixo são dados de exemplo, não do seu Pipefy. {result.reason}")
+    source = "Dados de exemplo" if result.is_demo else "Pipefy API"
+    status = "Sem conexão com o Pipefy" if result.is_demo else "Conectado"
     render_data_source_status(
         source=source,
         status=status,
         details=[
-            f"Última atualização: {datetime.now().strftime('%d/%m/%Y %H:%M')}",
+            f"Prazos calculados em: {result.reference_ts.strftime('%d/%m/%Y %H:%M')}",
             f"Cards carregados: {len(df)}",
-            f"Pipe analisado: {pipe_id or 'Não informado'}",
+            f"Pipe analisado: {'Nenhum' if result.is_demo else pipe_id}",
         ],
     )
 

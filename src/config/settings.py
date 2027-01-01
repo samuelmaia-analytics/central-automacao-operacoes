@@ -20,6 +20,7 @@ VERSIONED_PROCESSED_DIR = PROCESSED_DIR / "snapshots"
 ALERTS_OUTPUT_FILE = OUTPUTS_DIR / "operational_alerts.csv"
 REPORT_OUTPUT_FILE = REPORTS_DIR / "executive_report.md"
 DATA_QUALITY_OUTPUT_FILE = OUTPUTS_DIR / "data_quality_summary.json"
+SEPARATED_OUTPUT_FILE = OUTPUTS_DIR / "separated_records.csv"
 LATEST_RUN_MANIFEST_FILE = MANIFESTS_DIR / "latest_run.json"
 RUN_HISTORY_FILE = MANIFESTS_DIR / "run_history.jsonl"
 
@@ -54,6 +55,7 @@ class Settings:
     alerts_output_file: Path = ALERTS_OUTPUT_FILE
     report_output_file: Path = REPORT_OUTPUT_FILE
     data_quality_output_file: Path = DATA_QUALITY_OUTPUT_FILE
+    separated_output_file: Path = SEPARATED_OUTPUT_FILE
     latest_run_manifest_file: Path = LATEST_RUN_MANIFEST_FILE
     run_history_file: Path = RUN_HISTORY_FILE
     db_path: Path = DB_PATH

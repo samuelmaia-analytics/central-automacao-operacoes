@@ -1,0 +1,16 @@
+{
+  "data_referencia": "02/06/2023 00:55",
+  "total_registros": 7104,
+  "colunas": 27,
+  "ids_duplicados": 0,
+  "linhas_sem_first_response": 2819,
+  "linhas_data_inconsistente": 0,
+  "top_5_percentual_nulos": {
+    "customer_satisfaction_rating": 80.24,
+    "tempo_de_resolucao": 80.24,
+    "resolution": 80.24,
+    "time_to_resolution": 80.24,
+    "first_response_time": 39.68
+  },
+  "registros_separados": 1365
+}

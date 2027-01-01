@@ -119,7 +119,13 @@ def _infer_category(card: dict[str, Any], phase_name: str) -> str:
     return "General"
 
 
-def _infer_priority(card: dict[str, Any], due_date: pd.Timestamp | pd.NaT, category: str, phase_name: str) -> str:
+def _infer_priority(
+    card: dict[str, Any],
+    due_date: pd.Timestamp | pd.NaT,
+    category: str,
+    phase_name: str,
+    now: pd.Timestamp,
+) -> str:
     priority = _extract_field_value(card, {"prioridade", "priority", "urgencia", "urgência"})
     if priority in VALID_PRIORITIES:
         return priority
@@ -131,7 +137,6 @@ def _infer_priority(card: dict[str, Any], due_date: pd.Timestamp | pd.NaT, categ
         if possible in VALID_PRIORITIES:
             return possible
 
-    now = pd.Timestamp.utcnow().tz_localize(None)
     if pd.notna(due_date):
         if due_date < now:
             return "Crítica"
@@ -173,9 +178,12 @@ def _extract_assignee(card: dict[str, Any]) -> str:
     return "Unassigned"
 
 
-def map_pipefy_cards_to_dataframe(raw_data: dict[str, Any] | list[dict[str, Any]]) -> pd.DataFrame:
+def map_pipefy_cards_to_dataframe(
+    raw_data: dict[str, Any] | list[dict[str, Any]],
+    reference_ts: pd.Timestamp | None = None,
+) -> pd.DataFrame:
     cards = _extract_cards(raw_data)
-    now = pd.Timestamp.utcnow().tz_localize(None)
+    now = pd.Timestamp.utcnow().tz_localize(None) if reference_ts is None else reference_ts
     rows: list[dict[str, Any]] = []
 
     for card in cards:
@@ -189,7 +197,7 @@ def map_pipefy_cards_to_dataframe(raw_data: dict[str, Any] | list[dict[str, Any]
         status = _status_from_phase(phase_name, done=card.get("done"))
 
         category = _infer_category(card, phase_name=phase_name)
-        priority = _infer_priority(card, due_date=due_date, category=category, phase_name=phase_name)
+        priority = _infer_priority(card, due_date=due_date, category=category, phase_name=phase_name, now=now)
         assignee = _extract_assignee(card)
 
         end_date = closed_at if status == "closed" and pd.notna(closed_at) else now
