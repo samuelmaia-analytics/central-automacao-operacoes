@@ -37,7 +37,11 @@ Formalizar as regras que sustentam cálculo de SLA, priorização automática, c
   - `high` 48h
   - `medium` 72h
   - `low` 96h
-- Criticidade operacional no dashboard considera tickets abertos com risco/vencimento de SLA ou prioridade crítica.
+- Chamado aberto há mais tempo que o prazo da prioridade fica como `SLA vencido`. A idade é contada a partir da primeira resposta, porque a base não traz a data de abertura.
+- Chamado aberto dentro do prazo ou ainda sem primeira resposta fica como `SLA em risco`.
+- Quando mais de um alerta se aplica, o vencido vem primeiro, depois o crítico e então os demais.
+- Criticidade operacional no dashboard considera tickets abertos com SLA vencido ou prioridade automática crítica. Estar apenas em risco não torna o ticket crítico.
+- Quando a base não traz o responsável, o painel mostra "não disponível" e o Índice de Saúde Operacional não desconta pontos por isso.
 - Regras de alerta explicitadas por tipo, severidade e ação recomendada.
 - Revisão periódica das regras com áreas de negócio.
 

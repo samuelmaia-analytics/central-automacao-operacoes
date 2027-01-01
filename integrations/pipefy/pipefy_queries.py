@@ -3,8 +3,12 @@ from __future__ import annotations
 
 def get_cards_query() -> str:
     return """
-    query GetPipeCards($pipe_id: ID!) {
-      cards(pipe_id: $pipe_id, first: 200) {
+    query GetPipeCards($pipe_id: ID!, $after: String) {
+      cards(pipe_id: $pipe_id, first: 50, after: $after) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
         edges {
           node {
             id

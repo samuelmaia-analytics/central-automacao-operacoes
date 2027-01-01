@@ -15,7 +15,12 @@ from src.config.settings import (
 from src.database.duckdb_pipeline import insert_run_audit, upsert_incremental_to_duckdb
 from src.incremental.watermark import apply_watermark_filter, get_last_watermark
 from src.ingestion.load_data import ingest_dataset
-from src.quality.data_quality import build_quality_summary, require_publishable_data, save_quality_summary
+from src.quality.data_quality import (
+    build_quality_summary,
+    require_publishable_data,
+    save_quality_summary,
+    split_inconsistent_dates,
+)
 from src.transformation.transform_data import transform_tickets
 from src.utils.helpers import ensure_directory
 from src.utils.logging_utils import configure_logging
@@ -37,6 +42,7 @@ def run_pipeline(
     incremental_by_watermark: bool = False,
     watermark_column: str = "first_response_time",
     watermark_lookback_hours: int = 0,
+    separate_inconsistent_dates: bool = False,
 ) -> None:
     settings = Settings()
     ensure_directory(settings.processed_dataset_file.parent)
@@ -55,6 +61,10 @@ def run_pipeline(
 
     LOGGER.info("Aplicando transformacoes e regras de negocio")
     transformed_df = transform_tickets(raw_df, reference_ts=reference_ts)
+    separated_df = transformed_df.iloc[0:0]
+    if separate_inconsistent_dates:
+        transformed_df, separated_df = split_inconsistent_dates(transformed_df)
+        LOGGER.warning("Registros separados por data incoerente: %s", len(separated_df))
     # Validate the complete candidate before watermark filtering or overwriting
     # files, snapshots, reports, database tables and successful-run manifests.
     candidate_quality = build_quality_summary(transformed_df)
@@ -77,6 +87,7 @@ def run_pipeline(
             len(transformed_df),
         )
 
+    separated_df.to_csv(settings.separated_output_file, index=False)
     transformed_df.to_parquet(settings.processed_dataset_file, index=False)
     transformed_df.to_csv(settings.processed_dataset_csv, index=False)
     LOGGER.info("Dataset tratado salvo em: %s", settings.processed_dataset_file)
@@ -97,7 +108,7 @@ def run_pipeline(
         run_id=run_id,
     )
     kpis = compute_kpis(analytics_df)
-    quality = build_quality_summary(analytics_df)
+    quality = build_quality_summary(analytics_df, separated=len(separated_df))
 
     report_content = generate_markdown_report(analytics_df, kpis, quality=quality)
     settings.report_output_file.write_text(report_content, encoding="utf-8")
@@ -174,6 +185,11 @@ def _build_parser() -> argparse.ArgumentParser:
         default=0,
         help="Janela de reprocessamento (horas) para capturar atraso de ingestao",
     )
+    parser.add_argument(
+        "--separate-inconsistent-dates",
+        action="store_true",
+        help="Separa registros resolvidos antes da primeira resposta em vez de recusar a base inteira",
+    )
     return parser
 
 
@@ -188,6 +204,7 @@ def main() -> None:
         incremental_by_watermark=args.incremental_by_watermark,
         watermark_column=args.watermark_column,
         watermark_lookback_hours=args.watermark_lookback_hours,
+        separate_inconsistent_dates=args.separate_inconsistent_dates,
     )
 
 

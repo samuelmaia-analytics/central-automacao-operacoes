@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import os
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -15,15 +16,9 @@ except Exception:  # pragma: no cover - fallback for environments without python
         return False
 
 
-from integrations.pipefy.pipefy_client import (
-    PipefyAuthenticationError,
-    PipefyClient,
-    PipefyConnectionError,
-    PipefyGraphQLError,
-    PipefyTokenError,
-)
+from integrations.pipefy.pipefy_client import PipefyClient, PipefyError, PipefyTokenError
 from integrations.pipefy.pipefy_mapper import map_pipefy_cards_to_dataframe
-from integrations.pipefy.pipefy_queries import get_cards_query, get_organization_pipes_query
+from integrations.pipefy.pipefy_queries import get_organization_pipes_query
 from integrations.pipefy.pipefy_seed import seed_pipefy_cards
 from src.automation.pipefy_rules import apply_pipefy_automation_rules
 from src.utils.helpers import ensure_directory
@@ -36,57 +31,71 @@ def _is_true(value: str | None) -> bool:
     return str(value or "").strip().lower() in {"1", "true", "yes", "y"}
 
 
+@dataclass(frozen=True)
+class PipefyResult:
+    cards: pd.DataFrame
+    is_demo: bool
+    reason: str
+    reference_ts: pd.Timestamp
+
+
+def _demo_reference(raw_data: dict[str, Any]) -> pd.Timestamp:
+    """The example cards are fixed, so deadlines are read on their own latest date."""
+    return map_pipefy_cards_to_dataframe(raw_data)["updated_at"].max()
+
+
+def load_pipefy_cards(
+    pipe_id: str | None = None,
+    use_mock: bool = False,
+    seed_if_empty: bool = False,
+    seed_count: int = 30,
+) -> PipefyResult:
+    load_dotenv()
+    pipe_id = pipe_id or os.getenv("PIPEFY_PIPE_ID", "").strip()
+    token = os.getenv("PIPEFY_TOKEN", "").strip()
+
+    raw_data: Any = None
+    reason = ""
+    if use_mock or _is_true(os.getenv("USE_PIPEFY_MOCK", "false")):
+        reason = "Modo demonstração escolhido."
+    elif not token:
+        reason = "PIPEFY_TOKEN não informado."
+    elif not pipe_id:
+        reason = "PIPEFY_PIPE_ID não informado."
+    else:
+        try:
+            client = PipefyClient(token=token)
+            raw_data = client.fetch_all_cards(pipe_id)
+            if not raw_data and seed_if_empty:
+                created = seed_pipefy_cards(pipe_id=pipe_id, seed_count=seed_count)
+                print(f"Pipe vazio detectado. Seed automático criado: {created} cards.")
+                raw_data = client.fetch_all_cards(pipe_id)
+        except PipefyError as exc:
+            print(f"Falha na API Pipefy ({exc}). Usando dados de exemplo.")
+            raw_data = None
+            reason = f"A leitura do Pipefy falhou ({type(exc).__name__})."
+
+    is_demo = raw_data is None
+    if is_demo:
+        raw_data = PipefyClient(use_mock=True).execute_query(query="")
+        reference_ts = _demo_reference(raw_data)
+    else:
+        reference_ts = pd.Timestamp.utcnow().tz_localize(None)
+
+    mapped_df = map_pipefy_cards_to_dataframe(raw_data, reference_ts=reference_ts)
+    cards = apply_pipefy_automation_rules(mapped_df, reference_ts=reference_ts)
+    ensure_directory(PIPEFY_OUTPUT_FILE.parent)
+    cards.to_csv(PIPEFY_OUTPUT_FILE, index=False)
+    return PipefyResult(cards=cards, is_demo=is_demo, reason=reason, reference_ts=reference_ts)
+
+
 def run_pipefy_pipeline(
     pipe_id: str | None = None,
     use_mock: bool = False,
     seed_if_empty: bool = False,
     seed_count: int = 30,
 ) -> pd.DataFrame:
-    load_dotenv()
-    pipe_id = pipe_id or os.getenv("PIPEFY_PIPE_ID", "").strip()
-    token = os.getenv("PIPEFY_TOKEN", "").strip()
-    env_mock = _is_true(os.getenv("USE_PIPEFY_MOCK", "false"))
-    should_use_mock = use_mock or env_mock or not token
-
-    raw_data: dict[str, object]
-    if should_use_mock:
-        client = PipefyClient(use_mock=True)
-        raw_data = client.execute_query(query="")
-    else:
-        if not pipe_id:
-            print("PIPEFY_PIPE_ID ausente. Alternando para modo mock.")
-            client = PipefyClient(use_mock=True)
-            raw_data = client.execute_query(query="")
-        else:
-            try:
-                client = PipefyClient(token=token, use_mock=False)
-                raw_data = client.execute_query(
-                    query=get_cards_query(),
-                    variables={"pipe_id": pipe_id},
-                )
-            except (PipefyTokenError, PipefyAuthenticationError, PipefyConnectionError, PipefyGraphQLError) as exc:
-                print(f"Falha na API Pipefy ({exc}). Alternando para modo mock.")
-                client = PipefyClient(use_mock=True)
-                raw_data = client.execute_query(query="")
-
-    mapped_df = map_pipefy_cards_to_dataframe(raw_data)
-    if not should_use_mock and pipe_id and mapped_df.empty and seed_if_empty:
-        try:
-            created = seed_pipefy_cards(pipe_id=pipe_id, seed_count=seed_count)
-            print(f"Pipe vazio detectado. Seed automático criado: {created} cards.")
-            client = PipefyClient(token=token, use_mock=False)
-            raw_data = client.execute_query(
-                query=get_cards_query(),
-                variables={"pipe_id": pipe_id},
-            )
-            mapped_df = map_pipefy_cards_to_dataframe(raw_data)
-        except (PipefyTokenError, PipefyAuthenticationError, PipefyConnectionError, PipefyGraphQLError) as exc:
-            print(f"Falha no seed automático do Pipefy ({exc}).")
-    final_df = apply_pipefy_automation_rules(mapped_df)
-
-    ensure_directory(PIPEFY_OUTPUT_FILE.parent)
-    final_df.to_csv(PIPEFY_OUTPUT_FILE, index=False)
-    return final_df
+    return load_pipefy_cards(pipe_id, use_mock, seed_if_empty, seed_count).cards
 
 
 def list_pipefy_pipes(organization_id: str) -> pd.DataFrame:
@@ -131,13 +140,15 @@ def main() -> None:
         pipes_df = list_pipefy_pipes(organization_id=org_id)
         print(pipes_df.to_string(index=False) if not pipes_df.empty else "Nenhum pipe encontrado.")
         return
-    df = run_pipefy_pipeline(
+    result = load_pipefy_cards(
         pipe_id=args.pipe_id,
         use_mock=args.use_mock,
         seed_if_empty=args.seed_if_empty,
         seed_count=args.seed_count,
     )
-    print(f"Pipeline Pipefy concluido. Registros processados: {len(df)} | Saida: {PIPEFY_OUTPUT_FILE}")
+    source = f"dados de exemplo. {result.reason}" if result.is_demo else "Pipefy API"
+    print(f"Fonte: {source}")
+    print(f"Pipeline Pipefy concluido. Registros processados: {len(result.cards)} | Saida: {PIPEFY_OUTPUT_FILE}")
 
 
 if __name__ == "__main__":

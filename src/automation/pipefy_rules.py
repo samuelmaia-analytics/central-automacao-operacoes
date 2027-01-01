@@ -63,10 +63,11 @@ def apply_pipefy_automation_rules(
     open_mask = _is_open_status(out["status"], out["current_phase"])
     due = out["due_date"]
     overdue_mask = open_mask & due.notna() & (due < now)
+    closed_late_mask = ~open_mask & due.notna() & (out["closed_at"] > due)
     risk_mask = open_mask & due.notna() & due.between(now, now + pd.Timedelta(days=2), inclusive="both")
 
     out["sla_status"] = "Dentro do SLA"
-    out.loc[overdue_mask, "sla_status"] = "SLA vencido"
+    out.loc[overdue_mask | closed_late_mask, "sla_status"] = "SLA vencido"
     out.loc[risk_mask & ~overdue_mask, "sla_status"] = "SLA em risco"
 
     out["days_open"] = (
@@ -94,12 +95,13 @@ def apply_pipefy_automation_rules(
     out.loc[overdue_mask | critical_mask, "risk_level"] = "Alto"
 
     out["automation_alert"] = "Monitoramento"
-    out.loc[overdue_mask, "automation_alert"] = "SLA vencido"
-    out.loc[risk_mask & ~overdue_mask, "automation_alert"] = "SLA em risco"
+    # From least to most urgent: each line may replace the previous one, never the opposite.
+    out.loc[bottleneck_mask, "automation_alert"] = "Gargalo de workflow"
+    out.loc[risk_mask, "automation_alert"] = "SLA em risco"
     out.loc[stalled_mask, "automation_alert"] = "Card parado"
     out.loc[unassigned_mask, "automation_alert"] = "Sem responsável"
     out.loc[critical_mask, "automation_alert"] = "Prioridade crítica"
-    out.loc[bottleneck_mask, "automation_alert"] = "Gargalo de workflow"
+    out.loc[overdue_mask, "automation_alert"] = "SLA vencido"
 
     out["recommended_action"] = out.apply(_build_recommendation, axis=1)
     return out

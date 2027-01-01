@@ -21,7 +21,6 @@ def compute_kpis(df: pd.DataFrame) -> dict[str, float]:
         else 0
     )
     automation_rate = (automation_candidate / total * 100) if total else 0
-    saved_hours = automation_candidate * 0.25
 
     return {
         "total_tickets": float(total),
@@ -32,7 +31,6 @@ def compute_kpis(df: pd.DataFrame) -> dict[str, float]:
         "backlog_aberto": float(backlog_open),
         "tickets_criticos": float(critical),
         "taxa_automacao_simulada": automation_rate,
-        "potencial_horas_economizadas": saved_hours,
     }
 
 

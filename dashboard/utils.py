@@ -12,6 +12,11 @@ from src.config.settings import DATA_QUALITY_OUTPUT_FILE, PROCESSED_DATASET_CSV,
 
 OPEN_STATUSES = {"open", "pending customer response"}
 PORTFOLIO_DATASET_CSV = PROJECT_ROOT / "data" / "samples" / "tickets_enriched_portfolio.csv"
+PORTFOLIO_SUMMARY_FILE = PROJECT_ROOT / "data" / "samples" / "tickets_portfolio_summary.json"
+
+
+def is_demo_dataset(path: Path = PROCESSED_DATASET_CSV) -> bool:
+    return not path.exists()
 
 
 @st.cache_data(show_spinner=False)
@@ -27,7 +32,8 @@ def load_dataset(path: Path = PROCESSED_DATASET_CSV) -> pd.DataFrame:
 
 
 @st.cache_data(show_spinner=False)
-def load_quality_summary(path: Path = DATA_QUALITY_OUTPUT_FILE) -> dict[str, object]:
+def load_quality_summary(path: Path | None = None) -> dict[str, object]:
+    path = path or (PORTFOLIO_SUMMARY_FILE if is_demo_dataset() else DATA_QUALITY_OUTPUT_FILE)
     if not path.exists():
         return {}
     return json.loads(path.read_text(encoding="utf-8"))
@@ -65,11 +71,6 @@ def build_alerts(df: pd.DataFrame) -> pd.DataFrame:
         "media",
         "Redistribuir demanda e revisar fila",
     ]
-    data.loc[m_critico & ~m_sla_vencido, ["tipo_alerta", "severidade", "acao_recomendada"]] = [
-        "Prioridade crítica",
-        "alta",
-        "Atribuir célula especializada",
-    ]
     data.loc[m_backlog_elevado & ~m_sla_vencido, ["tipo_alerta", "severidade", "acao_recomendada"]] = [
         "Backlog elevado",
         "media",
@@ -79,6 +80,11 @@ def build_alerts(df: pd.DataFrame) -> pd.DataFrame:
         "Recorrência",
         "media",
         "Abrir investigação de causa raiz",
+    ]
+    data.loc[m_critico & ~m_sla_vencido, ["tipo_alerta", "severidade", "acao_recomendada"]] = [
+        "Prioridade crítica",
+        "alta",
+        "Atribuir célula especializada",
     ]
 
     cols = [
@@ -118,7 +124,6 @@ def compute_kpi_bundle(df: pd.DataFrame) -> dict[str, float]:
             "backlog_aberto": 0.0,
             "tickets_criticos": 0.0,
             "taxa_automacao_simulada": 0.0,
-            "potencial_horas_economizadas": 0.0,
         }
     try:
         sql_kpis = (SQL_DIR / "02_kpis_operacionais.sql").read_text(encoding="utf-8")
@@ -150,7 +155,6 @@ def compute_kpi_bundle(df: pd.DataFrame) -> dict[str, float]:
             "backlog_aberto": float(kpi_row[5] or 0),
             "tickets_criticos": float(kpi_row[6] or 0),
             "taxa_automacao_simulada": automation_rate,
-            "potencial_horas_economizadas": automation_candidate * 0.25,
         }
     except Exception:
         return compute_kpis(df)
@@ -168,6 +172,15 @@ def format_hours(value: float) -> str:
     return f"{value:.1f}h"
 
 
+def count_unassigned(df: pd.DataFrame) -> int | None:
+    """Return None when the dataset has no owner column, which is different from zero."""
+    column = next((name for name in ("assignee", "assigned_to") if name in df.columns), None)
+    if column is None:
+        return None
+    owners = df[column].fillna("").astype(str).str.strip().str.lower()
+    return int(owners.isin({"", "unassigned", "nan", "none"}).sum())
+
+
 def compute_critical_operational_count(df: pd.DataFrame) -> int:
     if df.empty:
         return 0
@@ -182,7 +195,6 @@ def compute_critical_operational_count(df: pd.DataFrame) -> int:
                             WHEN lower(coalesce(ticket_status, '')) IN ('open', 'pending customer response')
                              AND (
                                 lower(coalesce(status_sla, '')) LIKE '%vencido%'
-                                OR lower(coalesce(status_sla, '')) LIKE '%risco%'
                                 OR lower(coalesce(prioridade_automatica, '')) = 'critical'
                              )
                             THEN 1 ELSE 0
@@ -196,7 +208,5 @@ def compute_critical_operational_count(df: pd.DataFrame) -> int:
         status_open = df["ticket_status"].fillna("").astype(str).str.lower().isin(OPEN_STATUSES)
         status_sla = df["status_sla"].fillna("").astype(str).str.lower()
         priority_auto = df["prioridade_automatica"].fillna("").astype(str).str.lower()
-        critical_mask = status_open & (
-            status_sla.str.contains("vencido|risco", na=False) | priority_auto.eq("critical")
-        )
+        critical_mask = status_open & (status_sla.str.contains("vencido", na=False) | priority_auto.eq("critical"))
         return int(critical_mask.sum())

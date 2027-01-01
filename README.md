@@ -1,119 +1,88 @@
 # Central de Automação e Operações
 
-[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/) [![Streamlit](https://img.shields.io/badge/Streamlit-App-FF4B4B?logo=streamlit&logoColor=white)](https://central-automacao-operacoes.streamlit.app/) [![Pipefy](https://img.shields.io/badge/Pipefy-Integration-4F46E5)](https://www.pipefy.com/) [![CI](https://github.com/samuelmaia-analytics/central-automacao-operacoes/actions/workflows/ci.yml/badge.svg)](https://github.com/samuelmaia-analytics/central-automacao-operacoes/actions/workflows/ci.yml)
+**Português** · [English](README.en.md)
 
-> Operações com múltiplos workflows podem perder visibilidade de SLA, backlog, criticidade e gargalos quando as informações ficam dispersas. Para enfrentar esse problema, desenvolvi uma central analítica com Python, SQL e Streamlit, integrada ao Pipefy via API/GraphQL e apoiada por regras automáticas de criticidade e alertas. O resultado é uma visão única para acompanhar prioridades operacionais, identificar atrasos e concentrar atenção nos casos que exigem ação.
+[![CI](https://github.com/samuelmaia-analytics/central-automacao-operacoes/actions/workflows/ci.yml/badge.svg)](https://github.com/samuelmaia-analytics/central-automacao-operacoes/actions/workflows/ci.yml)
 
-## Resultados e capacidades
+Quem acompanha uma fila de atendimento precisa saber o que já passou do prazo, o que está sem responsável e por onde começar. Este projeto lê cards do Pipefy e chamados de um arquivo, calcula os prazos, escolhe o alerta mais urgente de cada demanda e mostra tudo em um painel.
 
-A demonstração consolida indicadores de SLA, backlog e criticidade para identificar demandas vencidas, sem responsável ou prioritárias. Esses resultados demonstram funcionalidades; não representam ganhos de produtividade medidos em uma operação real. A demonstração pode utilizar dados de exemplo; a automação apresentada utiliza regras em código e integração Pipefy.
+[Abrir a demonstração](https://central-automacao-operacoes.streamlit.app/), com dados de exemplo.
 
-## O que este projeto entrega
-- Monitoramento executivo de operação (SLA, risco, backlog e produtividade).
-- Camada de inteligência em Python/SQL/Streamlit.
-- Integração Pipefy como camada operacional (API real ou modo demonstração).
-- Regras automáticas para alertas, criticidade e recomendação de ação.
+![Painel do Pipefy com total de cards, vencidos, em risco, sem responsável e críticos](assets/painel.png)
 
-## Arquitetura (resumo)
-```mermaid
-flowchart LR
-    A[Dados Operacionais] --> B[Transformação e Regras]
-    B --> C[KPIs e Alertas]
-    C --> D[Dashboard Executivo]
-    B --> E[Pipeline Pipefy]
-    E --> F[Mock ou API]
-```
+## Como funciona
 
-## Principais módulos
-- `dashboard/app.py`: visão executiva e navegação principal.
-- `dashboard/pages/pipefy_workflow_intelligence.py`: inteligência operacional com Pipefy.
-- `integrations/pipefy/`: client GraphQL, queries, mapper e pipeline.
-- `src/automation/pipefy_rules.py`: motor de regras operacionais.
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="assets/diagrama-pt-claro.svg">
+  <img src="assets/diagrama-pt.svg" alt="Diagrama com dois caminhos, cards do Pipefy e chamados em arquivo, até o painel" width="840">
+</picture>
 
-## Como rodar localmente
+- **Um alerta por demanda.** Nos cards do Pipefy, a ordem é vencido, crítico, sem responsável, parado, em risco e gargalo. Assim, um gargalo da fase não esconde um card vencido.
+- **Origem sempre visível.** Se a leitura do Pipefy falhar em qualquer página, o painel usa os dados de exemplo e avisa o motivo.
+- **Conferência antes de gravar.** Identificador vazio ou repetido e resolução anterior à primeira resposta impedem a gravação.
+
+## O que aparece na demonstração
+
+| Dados | Resultado |
+|---|---|
+| 30 cards de exemplo do Pipefy | 10 vencidos, 9 em risco e 11 dentro do prazo |
+| 8.469 chamados de exemplo | 1.365 separados porque a resolução vem antes da primeira resposta |
+| 7.104 chamados analisados | 5.700 abertos, 50 deles vencidos |
+
+Os prazos são calculados na data dos próprios dados: abril de 2026 nos cards e junho de 2023 nos chamados. Para refazer os números dos chamados, execute `python -m scripts.build_demo_sample`.
+
+## Como executar
+
+Use Python 3.11 ou 3.12.
+
 ```bash
 pip install -r requirements.txt
-python -m integrations.pipefy.pipefy_pipeline
 streamlit run dashboard/app.py
 ```
 
-## Variáveis de ambiente
+Para ler um Pipefy real, defina estas variáveis em um arquivo `.env`, que fica fora do Git:
+
 ```bash
 PIPEFY_TOKEN=
 PIPEFY_PIPE_ID=
-USE_PIPEFY_MOCK=true
-APP_DATA_MODE=pipefy
+USE_PIPEFY_MOCK=false
 ```
 
-Observação: quando `tickets_enriched.csv` não está disponível (ex.: Streamlit Cloud), o app usa automaticamente `data/samples/tickets_enriched_portfolio.csv` como base legada de demonstração.
-
-## Deploy no Streamlit Cloud
-Entrada do app: `dashboard/app.py`
-
-Secrets recomendados:
-- `APP_DATA_MODE=pipefy`
-- `USE_PIPEFY_MOCK=true`
-- `PIPEFY_PIPE_ID=<id_do_pipe>`
-- `PIPEFY_TOKEN=<opcional>`
-
-## KPIs e capacidades
-- Total de cards/processos
-- % dentro do SLA
-- Backlog aberto e cards vencidos
-- Demandas críticas e sem responsável
-- Índice de Saúde Operacional
-- Alertas automatizados com exportação CSV
-
-## Portfólio e entrevista
-Este projeto demonstra capacidade de:
-- integrar ferramenta de workflow (Pipefy) com camada analítica;
-- transformar dados operacionais em decisões executivas;
-- estruturar produto de dados com visão de negócio e automação.
-
-## Documentação técnica
-- [Integração Pipefy](docs/pipefy_integration.md)
-- [Modelo de Workflow Pipefy](docs/pipefy_workflow_model.md)
-- [Regras de Automação Pipefy](docs/automation_rules_pipefy.md)
-- [Arquitetura do Projeto](docs/project_architecture.md)
-
-## Licença
-Repositório público de portfólio, sob licença **CC BY-NC 4.0**, com atribuição e uso não comercial. Veja [LICENSE](LICENSE).
-
-
-## Qualidade e governança da publicação
-
-O pipeline principal valida os dados antes de sobrescrever bases, gerar snapshots,
-atualizar o DuckDB ou registrar uma execução bem-sucedida. IDs nulos/vazios ou
-duplicados, timestamps preenchidos inválidos e resolução anterior à primeira
-resposta impedem a publicação. A validação ocorre antes do filtro de watermark,
-para que o filtro incremental não esconda inconsistências do candidato.
-
-Tickets sem primeira resposta continuam permitidos e são contabilizados no
-resumo de qualidade, pois podem representar demandas aguardando atendimento.
-A rastreabilidade utiliza `run_id`, `snapshot_date`, `source_hash` e manifests.
-
-Este é um repositório público de portfólio. Políticas de acesso, retenção e
-privacidade documentadas são referências para evolução; não representam IAM
-corporativo ou comprovação de conformidade jurídica. As gravações em arquivos
-e banco não constituem uma transação única.
-
-### Verificar localmente
+Para processar um arquivo de chamados:
 
 ```bash
-python -m pip install -r requirements.txt
-python -m ruff check .
-python -m ruff format --check .
-python -m pytest -q
+python main.py --input chamados.csv
 ```
 
-O GitHub Actions executa lint, formatação e testes em Python 3.11 e 3.12.
-Consulte [governança](docs/data_governance.md) e
-[privacidade](docs/lgpd_compliance.md) para os limites da implementação.
+Com `--separate-inconsistent-dates`, os registros com datas incoerentes vão para um arquivo separado e os demais seguem.
+
+Para rodar os testes:
+
+```bash
+python -m pytest
+```
+
+## Limites
+
+- Os resultados mostram o funcionamento das regras. Não houve medição de ganho de tempo em uma operação real.
+- Os testes da leitura do Pipefy usam respostas simuladas, sem acessar a API.
+- A base de chamados não traz a data de abertura. O prazo é contado a partir da primeira resposta, e os 2.819 chamados ainda sem resposta aparecem como "em risco".
+- O painel não tem login. Antes de usar dados reais, é preciso incluir controle de acesso.
+
+## Documentação
+
+- [Regras dos cards do Pipefy](docs/automation_rules_pipefy.md)
+- [Regras dos chamados](docs/business_rules.md)
+- [Integração com o Pipefy](docs/pipefy_integration.md)
+- [Arquitetura](docs/project_architecture.md)
+- [Governança](docs/data_governance.md) e [privacidade](docs/lgpd_compliance.md)
+
+## Licença
+
+[CC BY-NC 4.0](LICENSE): uso não comercial, com atribuição.
 
 ## Autor
 
-**Samuel de Andrade Maia — Data Engineer | Analytics Engineer**
-
-Atuo na **Avanade** desde **outubro de 2026**, como Analyst, Data Engineering (Engenheiro de Dados). Este é um **projeto pessoal de portfólio**; suas implementações, dados e resultados não representam entregas da Avanade ou de seus clientes.
+**Samuel de Andrade Maia**, Analyst, Data Engineering na Avanade desde outubro de 2026. Este é um projeto pessoal. O código, os dados e os resultados não representam entregas da Avanade nem de seus clientes.
 
 [LinkedIn](https://www.linkedin.com/in/samuelmaia-analytics/) · [Portfólio](https://www.samuelmaia-analytics.com.br/) · [Currículo em PDF](https://samuelmaia-analytics.github.io/samuelmaia-analytics/assets/Samuel_Maia_Curriculo.pdf)

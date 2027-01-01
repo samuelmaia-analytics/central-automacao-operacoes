@@ -66,6 +66,7 @@ def generate_markdown_report(df: pd.DataFrame, kpis: dict[str, float], quality: 
                 f"- IDs duplicados: {quality.ids_duplicados}",
                 f"- Linhas sem first_response_time: {quality.linhas_sem_first_response}",
                 f"- Linhas com datas inconsistentes: {quality.linhas_data_inconsistente}",
+                f"- Registros separados por data incoerente: {quality.registros_separados}",
             ]
         )
     lines.extend(
@@ -79,7 +80,6 @@ def generate_markdown_report(df: pd.DataFrame, kpis: dict[str, float], quality: 
             "## Proximos passos",
             "- Integrar notificacoes em Teams/Slack.",
             "- Criar score de risco preditivo para violacao de SLA.",
-            "- Publicar dashboard em ambiente cloud.",
         ]
     )
     return "\n".join(lines)

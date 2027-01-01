@@ -45,9 +45,11 @@ try:
         build_alerts,
         compute_critical_operational_count,
         compute_kpi_bundle,
+        count_unassigned,
         determine_operational_risk,
         enrich_with_alerts,
         format_hours,
+        is_demo_dataset,
         load_dataset,
         load_quality_summary,
     )
@@ -84,9 +86,11 @@ except Exception:
         build_alerts,
         compute_critical_operational_count,
         compute_kpi_bundle,
+        count_unassigned,
         determine_operational_risk,
         enrich_with_alerts,
         format_hours,
+        is_demo_dataset,
         load_dataset,
         load_quality_summary,
     )
@@ -159,19 +163,8 @@ stories = executive_story_lines(filtered_df)
 
 overdue_count = int(filtered_df["status_sla"].astype(str).str.contains("vencido", case=False, na=False).sum())
 in_sla_count = int(filtered_df["status_sla"].astype(str).str.contains("dentro", case=False, na=False).sum())
-unassigned_count = int(
-    filtered_df.get("assigned_to", pd.Series(index=filtered_df.index, dtype="object"))
-    .astype(str)
-    .str.contains("unassigned|nan|none|^$", case=False, regex=True, na=False)
-    .sum()
-)
-if "assignee" in filtered_df.columns:
-    unassigned_count = int(
-        filtered_df["assignee"]
-        .astype(str)
-        .str.contains("unassigned|nan|none|^$", case=False, regex=True, na=False)
-        .sum()
-    )
+unassigned_count = count_unassigned(filtered_df)
+unassigned_label = "não disponível" if unassigned_count is None else str(unassigned_count)
 
 open_mask = filtered_df["ticket_status"].fillna("").astype(str).str.lower().isin(OPEN_STATUSES)
 backlog_aberto = int(open_mask.sum())
@@ -185,7 +178,7 @@ health_score = max(
         - (overdue_count / max(len(filtered_df), 1) * 100.0) * 0.20
         - (critical_operational_count / max(len(filtered_df), 1) * 100.0) * 0.15
         - (backlog_aberto / max(len(filtered_df), 1) * 100.0) * 0.10
-        - (unassigned_count / max(len(filtered_df), 1) * 100.0) * 0.05,
+        - ((unassigned_count or 0) / max(len(filtered_df), 1) * 100.0) * 0.05,
     ),
 )
 health_class = "Saudável" if health_score >= 80 else "Atenção" if health_score >= 60 else "Crítico"
@@ -194,10 +187,16 @@ if selected_page == "Visão Executiva":
     render_section_header(
         "Visão Executiva", "Indicadores principais para acompanhamento diário de performance operacional."
     )
+    demo_dataset = is_demo_dataset()
     render_data_source_status(
-        source="Base operacional tratada",
-        status="Conectado",
+        source="Base de exemplo do projeto" if demo_dataset else "Base operacional tratada",
+        status="Dados de exemplo, sem conexão com operação real" if demo_dataset else "Gerada pelo pipeline",
         details=[
+            *(
+                [f"Prazos calculados em: {quality_summary['data_referencia']}"]
+                if demo_dataset and quality_summary
+                else []
+            ),
             f"Registros analisados: {len(filtered_df)}",
             f"Cards dentro do SLA: {in_sla_count}",
         ],
@@ -227,7 +226,7 @@ if selected_page == "Visão Executiva":
         {
             "title": "Demandas críticas",
             "value": f"{critical_operational_count}",
-            "description": "Casos com alta prioridade e risco operacional.",
+            "description": "Abertos já vencidos ou com prioridade crítica.",
             "status": "critico" if critical_operational_count > 0 else "saudavel",
             "icon": "🚨",
         },
@@ -247,17 +246,19 @@ if selected_page == "Visão Executiva":
         },
         {
             "title": "Cards sem responsável",
-            "value": f"{unassigned_count}",
-            "description": "Demandas sem owner definido para execução.",
-            "status": "atencao" if unassigned_count else "saudavel",
+            "value": unassigned_label.capitalize(),
+            "description": "Esta base não informa o responsável."
+            if unassigned_count is None
+            else "Demandas sem owner definido para execução.",
+            "status": "neutro" if unassigned_count is None else "atencao" if unassigned_count else "saudavel",
             "icon": "👥",
         },
         {
-            "title": "Potencial de horas economizadas",
-            "value": f"{kpis['potencial_horas_economizadas']:.1f}h",
-            "description": "Estimativa de ganho com automações recomendadas.",
-            "status": "neutro",
-            "icon": "⚙️",
+            "title": "Registros separados",
+            "value": f"{quality_summary.get('registros_separados', 0)}",
+            "description": "Fora dos indicadores: resolução anterior à primeira resposta. Não muda com os filtros.",
+            "status": "atencao" if quality_summary.get("registros_separados") else "neutro",
+            "icon": "🧹",
         },
     ]
     render_kpi_cards(cards, cols=4)
@@ -268,7 +269,7 @@ if selected_page == "Visão Executiva":
         f"Cards vencidos: {overdue_count}",
         f"Demandas críticas: {critical_operational_count}",
         f"Backlog aberto: {backlog_aberto}",
-        f"Cards sem responsável: {unassigned_count}",
+        f"Cards sem responsável: {unassigned_label}",
     ]
     recommendation = (
         "Priorizar cards vencidos e rebalancear backlog por prioridade."
@@ -405,16 +406,6 @@ elif selected_page == "Alertas Automatizados":
         sla_alerts_count = int(
             filtered_alerts["tipo_alerta"].astype(str).str.contains("SLA", case=False, na=False).sum()
         )
-        unassigned_alert_count = (
-            int(
-                filtered_df.get("assignee", pd.Series(index=filtered_df.index))
-                .astype(str)
-                .str.contains("Unassigned", case=False, na=False)
-                .sum()
-            )
-            if "assignee" in filtered_df.columns
-            else 0
-        )
         sev_counts = (
             filtered_alerts["severidade"].value_counts().to_dict() if "severidade" in filtered_alerts.columns else {}
         )
@@ -442,9 +433,11 @@ elif selected_page == "Alertas Automatizados":
             },
             {
                 "title": "Sem responsável",
-                "value": f"{unassigned_alert_count}",
-                "description": "Cards sem owner para execução.",
-                "status": "atencao",
+                "value": unassigned_label.capitalize(),
+                "description": "Esta base não informa o responsável."
+                if unassigned_count is None
+                else "Cards sem owner para execução.",
+                "status": "neutro" if unassigned_count is None else "atencao",
                 "icon": "👤",
             },
         ]

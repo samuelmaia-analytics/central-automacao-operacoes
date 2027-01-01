@@ -7,6 +7,18 @@ from pathlib import Path
 import pandas as pd
 
 
+def _inconsistent_dates(df: pd.DataFrame) -> pd.Series:
+    if not {"first_response_time", "time_to_resolution"}.issubset(df.columns):
+        return pd.Series(False, index=df.index)
+    return df["time_to_resolution"] < df["first_response_time"]
+
+
+def split_inconsistent_dates(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return (valid, separated); rows resolved before the first response are separated."""
+    inconsistent = _inconsistent_dates(df)
+    return df[~inconsistent].copy(), df[inconsistent].copy()
+
+
 @dataclass(frozen=True)
 class QualitySummary:
     total_registros: int
@@ -15,21 +27,15 @@ class QualitySummary:
     linhas_sem_first_response: int
     linhas_data_inconsistente: int
     top_5_percentual_nulos: dict[str, float]
+    registros_separados: int = 0
 
 
-def build_quality_summary(df: pd.DataFrame) -> QualitySummary:
+def build_quality_summary(df: pd.DataFrame, separated: int = 0) -> QualitySummary:
     null_ratio = (df.isna().mean() * 100).sort_values(ascending=False).head(5)
     duplicated_ids = int(df["ticket_id"].duplicated().sum()) if "ticket_id" in df.columns else 0
     sem_first_response = int(df["first_response_time"].isna().sum()) if "first_response_time" in df.columns else 0
 
-    linhas_data_inconsistente = 0
-    if {"first_response_time", "time_to_resolution"}.issubset(df.columns):
-        invalid = (
-            df["first_response_time"].notna()
-            & df["time_to_resolution"].notna()
-            & (df["time_to_resolution"] < df["first_response_time"])
-        )
-        linhas_data_inconsistente = int(invalid.sum())
+    linhas_data_inconsistente = int(_inconsistent_dates(df).sum())
 
     return QualitySummary(
         total_registros=int(len(df)),
@@ -38,6 +44,7 @@ def build_quality_summary(df: pd.DataFrame) -> QualitySummary:
         linhas_sem_first_response=sem_first_response,
         linhas_data_inconsistente=linhas_data_inconsistente,
         top_5_percentual_nulos={k: round(float(v), 2) for k, v in null_ratio.items()},
+        registros_separados=separated,
     )
 
 

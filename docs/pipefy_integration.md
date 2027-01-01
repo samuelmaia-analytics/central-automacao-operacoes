@@ -44,7 +44,10 @@ sequenceDiagram
 Ativo quando:
 - `USE_PIPEFY_MOCK=true`; ou
 - `PIPEFY_TOKEN` ausente; ou
-- falha de autenticação/conexão na API.
+- `PIPEFY_PIPE_ID` ausente; ou
+- falha em qualquer página da leitura. Uma lista parcial nunca é exibida.
+
+O painel informa quando os dados são de exemplo e o motivo.
 
 ## Modo API real
 Requer:
@@ -75,12 +78,12 @@ python -m integrations.pipefy.pipefy_pipeline --pipe-id <PIPE_ID> --seed-if-empt
 - `card_url`
 
 ## Limitações atuais
-- Consulta de cards sem paginação avançada.
+- A cada atualização, todos os cards são lidos de novo, 50 por página.
 - Algumas inferências de categoria/prioridade dependem da qualidade dos campos no Pipefy.
 - Regra de card parado usa `updated_at` como proxy de movimentação.
 
 ## Próximas melhorias
-- Paginação e ingestão incremental por `updated_at`.
+- Ingestão incremental por `updated_at`.
 - Cache local e persistência em DuckDB.
 - Webhooks para near real-time.
 - Mapeamento configurável por pipe/fase.

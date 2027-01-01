@@ -2,7 +2,8 @@
 
 ## Regras de SLA
 1. **SLA vencido**
-   - `due_date < agora` e card aberto.
+   - `due_date < agora` e card aberto; ou
+   - card encerrado depois de `due_date`. Conta como atraso, mas não gera alerta de prazo.
 2. **SLA em risco**
    - `due_date` vence em até 2 dias e card aberto.
 
@@ -16,6 +17,19 @@
    - card vencido em fase inicial (`Nova solicitação`, `Triagem`, `Em análise`).
 4. **Gargalo de workflow**
    - concentração alta de cards em uma fase (>=35% do aberto e pelo menos 3 cards).
+
+## Ordem dos alertas
+Cada card mostra um alerta. Quando mais de uma regra se aplica, vale a mais urgente:
+
+1. `SLA vencido`
+2. `Prioridade crítica`
+3. `Sem responsável`
+4. `Card parado`
+5. `SLA em risco`
+6. `Gargalo de workflow`
+
+## Data de referência
+Com a API, "agora" é o momento da leitura. Com os dados de exemplo, é a última atualização encontrada neles, para o resultado não mudar com o passar dos dias.
 
 ## Regras de recomendação automática
 Com base no alerta gerado:
@@ -51,5 +65,5 @@ flowchart TD
 
 ## Exemplos práticos
 - Card sem dono e vencendo amanhã: `SLA em risco`, `Médio`, `Sem responsável`, ação `Atribuir responsável`.
-- Card crítico vencido em triagem: `SLA vencido`, `Alto`, `Prioridade crítica`, ação `Escalar para liderança`.
-- Fase com concentração elevada: `Gargalo de workflow`, ação `Redistribuir demanda`.
+- Card crítico vencido em triagem: `SLA vencido`, `Alto`, alerta `SLA vencido`, ação `Priorizar atendimento`.
+- Fase com concentração elevada e sem alerta mais urgente: `Gargalo de workflow`, ação `Redistribuir demanda`.

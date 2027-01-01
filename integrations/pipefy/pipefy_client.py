@@ -7,6 +7,8 @@ from typing import Any
 
 import requests
 
+from integrations.pipefy.pipefy_queries import get_cards_query
+
 PIPEFY_GRAPHQL_ENDPOINT = "https://api.pipefy.com/graphql"
 SAMPLE_FILE = Path(__file__).resolve().parents[2] / "data" / "samples" / "pipefy_cards_sample.json"
 
@@ -53,6 +55,25 @@ class PipefyClient:
         if not self.token:
             raise PipefyTokenError("PIPEFY_TOKEN ausente para execucao em modo API.")
         return self._execute_api_query(query=query, variables=variables)
+
+    def fetch_all_cards(self, pipe_id: str) -> list[dict[str, Any]]:
+        """Read every page; any failure is raised, so a partial list is never returned."""
+        cards: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        after: str | None = None
+        while True:
+            body = self._execute_api_query(get_cards_query(), {"pipe_id": pipe_id, "after": after})
+            page = (body.get("data") or {}).get("cards")
+            if not isinstance(page, dict):
+                raise PipefyGraphQLError("Resposta do Pipefy sem a lista de cards.")
+            cards.extend(edge.get("node") or {} for edge in page.get("edges") or [])
+            info = page.get("pageInfo") or {}
+            if not info.get("hasNextPage"):
+                return cards
+            after = info.get("endCursor")
+            if not after or after in seen:
+                raise PipefyGraphQLError("Pipefy repetiu ou omitiu o cursor da proxima pagina.")
+            seen.add(after)
 
     def _execute_api_query(self, query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
         payload = {"query": query, "variables": variables or {}}

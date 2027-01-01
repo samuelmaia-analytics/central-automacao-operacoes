@@ -95,3 +95,45 @@ def test_ingestion_rejects_invalid_evidence_without_writing(tmp_path: Path, fiel
     with pytest.raises(ValueError, match="Dataset invalido"):
         ingest_dataset(source, output)
     assert not output.exists()
+
+
+def test_separating_inconsistent_dates_is_optional_and_recorded(tmp_path, monkeypatch):
+    rows = [
+        ("2026-01-02", "2026-01-01"),
+        ("2026-01-02", "2026-01-03"),
+    ]
+    source = tmp_path / "source.csv"
+    pd.DataFrame(
+        {
+            "Ticket ID": [1, 2],
+            "Ticket Type": "Technical issue",
+            "Ticket Status": "Closed",
+            "Ticket Priority": "High",
+            "Ticket Channel": "Chat",
+            "Ticket Description": "issue",
+            "Customer Email": "a@example.com",
+            "First Response Time": [row[0] for row in rows],
+            "Time to Resolution": [row[1] for row in rows],
+        }
+    ).to_csv(source, index=False)
+    settings = replace(Settings(), **{name: tmp_path / name / "file" for name in Settings.__dataclass_fields__})
+    for name in Settings.__dataclass_fields__:
+        getattr(settings, name).parent.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(main, "Settings", lambda: settings)
+
+    with pytest.raises(ValueError, match="Publicacao bloqueada"):
+        main.run_pipeline(input_path=source)
+    main.run_pipeline(input_path=source, separate_inconsistent_dates=True)
+
+    assert pd.read_csv(settings.processed_dataset_csv)["ticket_id"].tolist() == [2]
+    assert pd.read_csv(settings.separated_output_file)["ticket_id"].tolist() == [1]
+    assert '"registros_separados": 1' in settings.data_quality_output_file.read_text(encoding="utf-8")
+
+
+def test_demo_dataset_is_reproducible_and_passes_the_gate():
+    from scripts.build_demo_sample import SAMPLE_FILE, SEPARATED_FILE, load_original
+
+    sample = pd.read_csv(SAMPLE_FILE, parse_dates=["first_response_time", "time_to_resolution"])
+    summary = build_quality_summary(sample)
+    require_publishable_data(sample, summary)
+    assert len(load_original()) == len(sample) + len(pd.read_csv(SEPARATED_FILE))
