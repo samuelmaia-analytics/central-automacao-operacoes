@@ -13,8 +13,10 @@ Anyone running a service queue needs to know what is overdue, what has no owner 
 ## How it works
 
 <picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: light)" srcset="assets/diagrama-en-claro-celular.svg">
+  <source media="(max-width: 640px)" srcset="assets/diagrama-en-celular.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/diagrama-en-claro.svg">
-  <img src="assets/diagrama-en.svg" alt="Diagram with two paths, Pipefy cards and tickets from a file, leading to the dashboard" width="840">
+  <img src="assets/diagrama-en.svg" alt="Diagram with two paths, Pipefy cards and tickets from a file, leading to the dashboard" width="960">
 </picture>
 
 - **One alert per item.** For Pipefy cards, the order is overdue, critical, unassigned, stalled, at risk and bottleneck. A bottleneck in a phase never hides an overdue card.
