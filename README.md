@@ -13,8 +13,10 @@ Quem acompanha uma fila de atendimento precisa saber o que já passou do prazo, 
 ## Como funciona
 
 <picture>
+  <source media="(max-width: 640px) and (prefers-color-scheme: light)" srcset="assets/diagrama-pt-claro-celular.svg">
+  <source media="(max-width: 640px)" srcset="assets/diagrama-pt-celular.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/diagrama-pt-claro.svg">
-  <img src="assets/diagrama-pt.svg" alt="Diagrama com dois caminhos, cards do Pipefy e chamados em arquivo, até o painel" width="840">
+  <img src="assets/diagrama-pt.svg" alt="Diagrama com dois caminhos, cards do Pipefy e chamados em arquivo, até o painel" width="960">
 </picture>
 
 - **Um alerta por demanda.** Nos cards do Pipefy, a ordem é vencido, crítico, sem responsável, parado, em risco e gargalo. Assim, um gargalo da fase não esconde um card vencido.
